@@ -93,7 +93,7 @@ export function fitModel(input: HistoricalMatch[], asOf: string, options: FitOpt
   if (rows.length < 60) throw new Error('Se necesitan al menos 60 resultados disponibles antes del corte.');
   const teamCounts: Record<string, number> = Object.create(null);
   for (const r of rows) for (const t of [teamKey(r.home), teamKey(r.away)]) teamCounts[t] = (teamCounts[t] ?? 0) + 1;
-  if (Object.keys(teamCounts).length > 60) throw new Error('Demasiados equipos: importa una sola competición.');
+  if (Object.keys(teamCounts).length > 320) throw new Error('Demasiados equipos: importa una sola competición.');
   const goal = estimate(rows, now, options, false);
   const w = rows.map(r => 2 ** (-(now - Date.parse(r.date)) / DAY / options.halfLifeDays));
   const model: GoalModel = { version: 'dc-2', options, parameters: goal.parameters, rho: goal.rho, asOf, lastResultAt: rows.map(r => r.availableAt).sort().at(-1)!, sampleSize: rows.length, effectiveSampleSize: w.reduce((s, x) => s + x, 0) ** 2 / w.reduce((s, x) => s + x * x, 0), teamCounts, trainingSource: source };
@@ -111,10 +111,11 @@ export function modelRates(model: GoalModel, home: string, away: string): [numbe
   const xg = rates(model.xgParameters, teamKey(home), teamKey(away)), w = model.options.xgWeight;
   return [Math.exp((1 - w) * Math.log(g[0]) + w * Math.log(xg[0])), Math.exp((1 - w) * Math.log(g[1]) + w * Math.log(xg[1]))];
 }
-export function predict(model: GoalModel, home: string, away: string, expanded = true): Prediction {
+export function predict(model: GoalModel, home: string, away: string, expanded = true, allowProvisional = false): Prediction {
   if (teamKey(home) === teamKey(away)) throw new Error('Los equipos deben ser distintos.');
-  if ([home, away].some(t => !Object.hasOwn(model.teamCounts, teamKey(t)) || model.teamCounts[teamKey(t)] < 5)) throw new Error('Muestra insuficiente: cada equipo necesita 5 partidos como mínimo.');
+  if ([home, away].some(t => !Object.hasOwn(model.teamCounts, teamKey(t)) || model.teamCounts[teamKey(t)] < (allowProvisional ? 1 : 5))) throw new Error(allowProvisional ? 'Falta histórico reconocido para uno de los equipos. Actualiza los históricos o revisa sus nombres en Modelo.' : 'Muestra insuficiente: cada equipo necesita 5 partidos como mínimo.');
   const [h, a] = modelRates(model, home, away); const result = scoreDistribution(h, a, model.rho, expanded);
-  if ([home, away].some(t => model.teamCounts[teamKey(t)] < 20)) result.warnings.push('Muestra corta para uno de los equipos.');
+  if ([home, away].some(t => model.teamCounts[teamKey(t)] < 5)) result.warnings.push('Estimación provisional: menos de cinco partidos para uno de los equipos. Excluida de las recomendaciones.');
+  else if ([home, away].some(t => model.teamCounts[teamKey(t)] < 20)) result.warnings.push('Muestra corta para uno de los equipos.');
   return result;
 }

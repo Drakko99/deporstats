@@ -1,8 +1,8 @@
-# DeporStats 0.4.0
+# DeporStats 0.5.0
 
 Código completo y editable de la web: React + TypeScript + Vite, backend TypeScript, modelo de cuotas, pruebas y configuración de alojamiento. Incluye el diseño de cristal, campo de fondo, reflejos en los bordes, colores neón, recomendaciones y comparativas Modelo / Casa.
 
-La demostración usa partidos, históricos y precios sintéticos. No necesita una clave. El modo Real necesita OddsPapi y un histórico importado; no hay una tasa de acierto real demostrada. No se realizan apuestas desde la aplicación.
+La demostración usa partidos, históricos y precios sintéticos. No necesita una clave. El modo Real consulta OddsPapi y utiliza seis modelos incluidos, entrenados con resultados reales. Desde Modelo puedes actualizar todos los históricos con un botón. No se realizan apuestas desde la aplicación.
 
 **Empieza por [la guía de instalación y despliegue](docs/DESPLIEGUE.md)**. Explica Windows, GitHub, Vercel, Blob, Cloudflare, el subdominio y las alternativas gratuitas.
 
@@ -12,7 +12,7 @@ Instala Node.js 22 (la última revisión de esa rama) y abre PowerShell en esta 
 
 ```powershell
 npm ci
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
@@ -36,14 +36,12 @@ Abre http://localhost:3000. Para parar, Ctrl+C. En desarrollo local sin secretos
 
 ## Datos y cálculo
 
-1. En **Modelo**, activa el acceso de edición cuando estés en producción.
-2. Elige competición e importa un CSV con `Date,HomeTeam,AwayTeam,FTHG,FTAG`, o JSON compatible. Opcionales: `Div,HxG,AxG,B365CH,B365CD,B365CA`. Se pueden unir temporadas de una misma liga. Límite: 3 MB / 8.000 partidos.
-3. Entrena y evalúa. Se necesitan al menos 180 partidos y 30 fechas distintas. Importar sustituye el modelo de esa liga; conserva antes los históricos originales.
-4. Revisa la evaluación cronológica: log loss, Brier, calibración y cobertura. El radar real exige como mínimo 150 partidos de prueba, mejora frente a la referencia de liga, resultados recientes y ausencia de avisos.
-5. Configura `ODDSPAPI_API_KEY`, selecciona las competiciones en Ajustes y cambia a Real. Tu plan debe incluir los datos y Winamax España; no se ha verificado una cuenta real en esta entrega.
-6. Abre un partido para consultar sus cuotas. El listado reutiliza los precios consultados; el detalle actualiza también el radar al volver. Si los nombres difieren, crea una equivalencia explícita en Modelo.
-
-El calendario real abarca siete días y muestra como máximo 100 partidos conocidos. No se descargan automáticamente todas las cuotas de todos los partidos. Una celda «Sin cuota» significa que no hay un precio disponible: puede faltar una consulta, acceso al mercado o una correspondencia compatible en el adaptador. El detalle divide más de 400 selecciones en 21 bloques con un buscador global. El adaptador reconoce resultado, doble oportunidad, empate devuelve, totales, ambos marcan, goles por equipo, hándicaps, marcadores y goles exactos, par/impar, portería a cero, ganar sin encajar y otros mercados del marcador. Las combinaciones tienen cálculo, pero su correspondencia con cuotas reales aún no está verificada. No se inventan estadísticas de córners, tarjetas, jugadores o mitades. La demo usa precios sintéticos y omite precios extremos.
+1. Para actualizar desde una versión anterior, detén el servidor, descomprime esta versión en una carpeta nueva y copia tu `.env`. Si quieres conservar modelos personalizados o equivalencias, copia también `data/`. Al crear una instalación nueva puedes partir de `.env.example`.
+2. Configura `ODDSPAPI_API_KEY` en `.env`, ejecuta `npm ci` y `npm run dev`. Selecciona **Real → Partidos**. La columna **Modelo** usa los modelos incluidos para calcular los encuentros, incluso cuando falta el precio de Winamax. En **Ajustes → Torneos** puedes activar las seis competiciones si el navegador conserva filtros anteriores.
+3. En **Modelo → Históricos automáticos**, pulsa **Descargar y entrenar todas**. Mantén la pestaña abierta hasta ver el resumen de las seis competiciones. Cada petición descarga la temporada en curso y las tres anteriores, entrena, evalúa y guarda los resultados. El calendario vuelve a calcular sus cuotas al terminar. En local se guardan en `data/`, y en Vercel se usa Blob privado con acceso de edición.
+4. Las cinco ligas nacionales usan los CSV públicos de [Football-Data](https://www.football-data.co.uk/data.php). Champions usa [resultados de UEFA](https://match.uefa.com/v5/matches?competitionId=1&seasonYear=2027&limit=500&offset=0), incluidos los clasificatorios, con el marcador de los 90 minutos. Ninguna de estas descargas utiliza créditos de OddsPapi. La importación manual queda disponible para tus propios CSV/JSON.
+5. La lista consulta siete días de calendario y obtiene los precios compatibles de Winamax por grupos de hasta cinco torneos, sin abrir cada partido. El catálogo se conserva 24 horas, el calendario y los lotes cinco minutos y la consulta individual dos minutos. La disponibilidad de cada mercado cambia durante el día.
+6. En el detalle, las selecciones se organizan por familia y se pueden buscar en conjunto. El modelo cubre mercados derivados de los goles a tiempo completo. Un guion en **Casa** indica que falta un precio activo compatible. Si un equipo carece de historial reconocible, el detalle puede mostrar sus cuotas de la casa y explicar por qué falta el cálculo propio.
 
 **Recomendadas**: probabilidad estimada de ganar ≥75 % y VE ≥+1 %. **Destacadas**: mayor VE entre las selecciones restantes. Ambas necesitan los controles anteriores y precios recientes. No significan que el resultado sea seguro. Los umbrales son criterios configurables del producto.
 
@@ -60,6 +58,7 @@ Más detalle en [MODELO.md](docs/MODELO.md), con fórmulas, fuentes y limitacion
 | `server/expanded-markets.ts`, `shared/market-math.ts` | Mercados y devoluciones/medias liquidaciones asiáticas |
 | `shared/comparisons.ts` | Recomendaciones, diferencias y fecha de hoy |
 | `server/model.ts`, `markets.ts`, `evaluation.ts` | Modelo, mercados coherentes y evaluación cronológica |
+| `server/history-sync.ts`, `server/reference/models.json` | Descarga de históricos y seis modelos iniciales |
 | `server/providers/oddspapi.ts` | Conexión a OddsPapi v4 desde el servidor |
 | `server/auth.ts` | Sesiones y permisos de consulta/edición |
 | `server/blob-store.ts` | Persistencia privada en Vercel |

@@ -52,3 +52,21 @@ test('El almacenamiento en disco persiste entre instancias y no deja escrituras 
     assert.ok((await readdir(directory)).every(name => !name.endsWith('.tmp')));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('El calendario real cabe en disco y la segunda consulta reutiliza la caché', async t => {
+  const { getFixtures } = await import('../server/providers/oddspapi');
+  const directory = await mkdtemp(path.join(tmpdir(), 'deporstats-calendar-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fixture = {
+    sportId: 10, statusId: 0, fixtureId: 'calendario-1',
+    startTime: new Date(Date.now() + 86400000).toISOString(),
+    participant1Name: 'Local', participant2Name: 'Visitante',
+    tournamentId: 1, tournamentSlug: 'laliga', tournamentName: 'LaLiga', categorySlug: 'spain'
+  };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json([fixture]));
+  const env = { BUCKET: createFileBucket(directory), ODDSPAPI_API_KEY: 'test' };
+  const first = await getFixtures(env);
+  assert.equal(first[0].id, fixture.fixtureId);
+  assert.deepEqual(await getFixtures({ ...env, BUCKET: createFileBucket(directory) }), first);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});

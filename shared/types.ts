@@ -24,5 +24,5 @@ export interface Evaluation {
 }
 export interface ModelArtifact { competition: string; model: GoalModel; evaluation: Evaluation; savedAt: string; source: string; aliases: Record<string, string> }
 export interface Fixture { id: string; home: string; away: string; startsAt: string; competition: string; competitionName: string; tournamentId?: number; demo: boolean; status: number }
-export interface Quote { marketKey: string; odds: number; changedAt: string | null; retrievedAt: string; bookmaker: string; demo: boolean }
+export interface Quote { label?: string; group?: string; marketKey: string; odds: number; changedAt: string | null; retrievedAt: string; bookmaker: string; demo: boolean }
 export interface Analysis { fixture: Fixture; prediction: Prediction | null; quotes: Quote[]; comparisonEligible: boolean; modelInfo: { sampleSize: number; effectiveSampleSize: number; lastResultAt: string; options: FitOptions; evaluated: number } | null; messages: string[] }

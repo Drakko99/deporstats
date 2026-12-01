@@ -17,7 +17,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     try {
       const response = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
       const body = await response.json();
-      if (!response.ok) { setSession({ enabled: true, authenticated: false, configured: false, access: 'private' }); throw new Error(body.error || 'El servidor no está disponible.'); }
+      if (!response.ok) { setSession(null); throw new Error(body.error || 'El servidor no está disponible.'); }
       setSession(body);
     } catch (error) { setError(error instanceof Error ? error.message : 'No se pudo conectar al servidor.'); }
   }
@@ -46,7 +46,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }
   if (session && !loginVisible && (session.authenticated || session.access === 'public')) return <AuthContext.Provider value={{ enabled: session.enabled, authenticated: session.authenticated, requestLogin: () => { setError(''); setLoginVisible(true); }, logout }}>{children}</AuthContext.Provider>;
   return <div className="auth-shell"><PitchBackground/><main className="auth-card glass"><div className="brand"><span className="brand-symbol"><Goal size={28}/></span><span>Depor<span className="brand-light">Stats</span></span></div>
-    {!session && !error ? <p role="status">Comprobando acceso…</p> : <><LockKeyhole className="mint" size={26}/><h1>Administrar DeporStats<span>.</span></h1><p>La contraseña permite importar históricos y modificar los modelos.</p>
+    {!session ? (error ? <><h1>Error de conexión</h1><p role="alert">{error}</p><button className="secondary-button" onClick={inspect}>Reintentar</button></> : <p role="status">Comprobando acceso…</p>) : <><LockKeyhole className="mint" size={26}/><h1>Administrar DeporStats<span>.</span></h1><p>La contraseña permite importar históricos y modificar los modelos.</p>
       {error && <div className="notice error" role="alert">{error}</div>}
       {session?.configured ? <form onSubmit={login}><label><span>Contraseña</span><input type="password" autoComplete="current-password" required autoFocus value={password} onChange={event => setPassword(event.target.value)}/></label><button className="primary-button" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button></form> : <><p className="fineprint">Configura APP_PASSWORD y SESSION_SECRET en el servidor para habilitar la edición.</p><button className="secondary-button" onClick={inspect}>Comprobar configuración</button></>}
       {session?.access === 'public' && <button className="text-link auth-back" onClick={() => { setLoginVisible(false); setError(''); }}>Volver a la web</button>}

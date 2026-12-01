@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { flushSync } from 'react-dom';
 import { Activity, CalendarDays, LayoutDashboard, SlidersHorizontal, PanelLeftClose, PanelLeftOpen, Menu, X, Goal, RefreshCw, LogOut, LockKeyhole } from 'lucide-react';
 import type { Analysis } from '../shared/types';
 import { competitions } from '../shared/competitions';
@@ -31,7 +30,7 @@ export default function App() {
   const [route, setRoute] = useState(location.hash.slice(1) || '/');
   const [mode, setMode] = useState<'demo' | 'real'>(() => stored<string>('deporstats-mode', 'demo') === 'real' ? 'real' : 'demo');
   const [selected, setSelected] = useState<string[]>(() => {
-    const defaults = competitions.slice(0, 5).map(c => c.id);
+    const defaults = competitions.map(c => c.id);
     const value = stored<unknown>('deporstats-competitions', defaults);
     return Array.isArray(value) ? value.filter(id => competitions.some(c => c.id === id)) : defaults;
   });
@@ -42,17 +41,18 @@ export default function App() {
   const [analyses, setAnalyses] = useState<Analysis[]>([]), [error, setError] = useState('');
   const updateAnalysis = useCallback((analysis: Analysis) => setAnalyses(previous => previous.map(item => item.fixture.id === analysis.fixture.id ? analysis : item)), []);
   const [loading, setLoading] = useState(true), [refresh, setRefresh] = useState(0);
-  const transition = useRef<{ skipTransition: () => void } | null>(null);
+
 
   useEffect(() => {
+    const reload = () => setRefresh(value => value + 1);
+    window.addEventListener('deporstats:models-updated', reload);
+    return () => window.removeEventListener('deporstats:models-updated', reload);
+  }, []);
+  useEffect(() => {
     const listener = () => {
-      const update = () => { setRoute(location.hash.slice(1) || '/'); setMobileOpen(false); };
-      // La captura de la vista saliente permite fundir ambas pantallas sin un vacío intermedio.
-      // El navegador sin View Transitions conserva la animación CSS de entrada.
-      transition.current?.skipTransition();
-      if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        transition.current = document.startViewTransition(() => { flushSync(update); window.scrollTo(0, 0); });
-      } else { update(); window.scrollTo(0, 0); }
+      setRoute(location.hash.slice(1) || '/');
+      setMobileOpen(false);
+      window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', listener);
     return () => window.removeEventListener('hashchange', listener);
@@ -89,8 +89,8 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(''); setAnalyses([]);
-    api<{ analyses: Analysis[]; capped: boolean }>(`/fixtures?mode=${mode}`, { signal: controller.signal })
-      .then(result => { setAnalyses(result.analyses); if (result.capped) setError('Se muestran los primeros 100 partidos de los próximos 7 días.'); })
+    api<{ analyses: Analysis[]; warnings?: string[] }>(`/fixtures?mode=${mode}`, { signal: controller.signal })
+      .then(result => { setAnalyses(result.analyses); if (result.warnings?.length) setError([...new Set(result.warnings)].join(' · ')); })
       .catch(error => { if (error.name !== 'AbortError') setError(error.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -114,7 +114,7 @@ export default function App() {
     <div className="main-shell" inert={mobileOpen}>
       <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menú" aria-expanded={mobileOpen}><Menu size={22}/></button><span className="sport-chip"><Goal size={18}/><span>Fútbol</span></span><span className="topbar-divider"/><span className="topbar-section">{navigation[current].label}</span></div><div className="topbar-actions"><div className="mode-switch" role="group" aria-label="Origen de los datos" style={{ '--mode-index': mode === 'real' ? 1 : 0 } as CSSProperties}><span className="mode-indicator"/><button onClick={() => setMode('demo')} aria-pressed={mode === 'demo'}>Demo</button><button onClick={() => setMode('real')} aria-pressed={mode === 'real'}>Real</button></div><button className="icon-button refresh" onClick={() => setRefresh(r => r + 1)} aria-label="Actualizar partidos" disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/></button>{managedAccess && <button className="icon-button auth-action" onClick={() => authenticated ? void logout() : requestLogin()} aria-label={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"} title={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"}>{authenticated ? <LogOut size={18}/> : <LockKeyhole size={18}/>}</button>}</div></header>
       <main id="content" tabIndex={-1}>
-        <div className={`data-banner ${mode === 'real' ? 'real' : ''}`}><span>{mode === 'demo' ? 'DEMO' : 'DATOS REALES'}</span>{mode === 'demo' ? 'Partidos y cuotas simulados para explorar la aplicación.' : 'Prepartido · Winamax España · Histórico importado'}</div>
+        <div className={`data-banner ${mode === 'real' ? 'real' : ''}`}><span>{mode === 'demo' ? 'DEMO' : 'DATOS REALES'}</span>{mode === 'demo' ? 'Partidos y cuotas simulados para explorar la aplicación.' : 'Prepartido · Winamax España · Modelo de goles'}</div>
         {error && <div className="notice error" role="alert">{error}</div>}
         <div className="page-view"><div className="page-enter" key={route}>{route.startsWith('/partido/') ? <MatchDetail id={decodeURIComponent(route.slice(9))} mode={mode} onAnalysis={updateAnalysis}/> : route === '/modelo' ? <Model/> : route === '/ajustes' ? <Settings selected={selected} setSelected={setSelected}/> : route === '/partidos' ? <Matches analyses={visible} loading={loading}/> : <Dashboard analyses={visible} loading={loading} selectedCount={selected.length}/>}</div></div>
         <footer className="page-footer"><a href="#/" className="footer-brand"><Goal size={17}/>DeporStats</a><nav aria-label="Enlaces del pie"><a href="#/modelo">Metodología</a><a href="#/ajustes">Competiciones</a></nav></footer>

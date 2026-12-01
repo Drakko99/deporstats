@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { competitions } from '../../shared/competitions';
 import type { Fixture, Quote } from '../../shared/types';
 import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../../shared/market-catalog';
 import { read, write, type Environment } from '../store';
@@ -9,17 +10,17 @@ export interface OddsResponse extends ProviderFixture { bookmakerOdds?: Record<s
 export interface ProviderMarket { marketId: number; marketName: string; sportId: number; period: string; playerProp: boolean; handicap: number; marketType: string; outcomes: { outcomeId: number; outcomeName: string }[] }
 
 /** Peticiones solo desde el servidor; caché persistente y una única repetición en rate limit. */
-export async function providerRequest<T>(env: Environment, endpoint: string, params: Record<string, string>, ttl: number): Promise<{ value: T; fetchedAt: string }> {
+export async function providerRequest<T>(env: Environment, endpoint: string, params: Record<string, string>, ttl: number, project?: (raw: unknown, at: string) => T): Promise<{ value: T; fetchedAt: string }> {
   if (!env.ODDSPAPI_API_KEY) throw new Error('Falta ODDSPAPI_API_KEY en el servidor. La demostración sigue disponible.');
   const digest = createHash('sha256').update(JSON.stringify(params)).digest('hex');
-  const key = `cache/${endpoint}/${digest}.json`;
+  const key = `cache/${endpoint}/${project ? 'compact-' : ''}${digest}.json`;
   const cached = await read<{ value: T; fetchedAt: string }>(env, key);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < ttl) return cached;
   const url = new URL(`https://api.oddspapi.io/v4/${endpoint}`);
   Object.entries({ ...params, apiKey: env.ODDSPAPI_API_KEY, language: 'en' }).forEach(([k, v]) => url.searchParams.set(k, v));
   for (let attempt = 0; attempt < 2; attempt++) {
     let response: Response;
-    try { response = await fetch(url, { signal: AbortSignal.timeout(12000) }); } catch { throw new Error('No se pudo contactar con OddsPapi. Vuelve a intentarlo más tarde.'); }
+    try { response = await fetch(url, { signal: AbortSignal.timeout(25000) }); } catch { throw new Error('No se pudo contactar con OddsPapi. Vuelve a intentarlo más tarde.'); }
     const body = await response.json() as { error?: { code?: string; retryMs?: number } };
     if (!response.ok || body.error) {
       if (response.status === 429 && body.error?.code === 'RATE_LIMITED' && attempt === 0 && Number(body.error.retryMs) <= 5000) { await new Promise(r => setTimeout(r, Math.max(500, Number(body.error?.retryMs) || 1000))); continue; }
@@ -29,7 +30,10 @@ export async function providerRequest<T>(env: Environment, endpoint: string, par
       if (response.status === 429) throw new Error('OddsPapi limita temporalmente las consultas. Espera antes de actualizar.');
       throw new Error(`OddsPapi no pudo servir los datos (HTTP ${response.status}).`);
     }
-    const result = { value: body as T, fetchedAt: new Date().toISOString() }; if (env.BUCKET) await write(env, key, result); return result;
+    const fetchedAt = new Date().toISOString();
+    const result = { value: project ? project(body, fetchedAt) : body as T, fetchedAt };
+    if (env.BUCKET) await write(env, key, result);
+    return result;
   }
   throw new Error('Consulta temporalmente limitada.');
 }
@@ -93,6 +97,7 @@ export function normalizeOdds(payload: OddsResponse, catalog: ProviderMarket[], 
   const book = payload.bookmakerOdds?.['winamax.es'];
   if (!book || book.suspended !== false || book.bookmakerIsActive !== true) return [];
   const quotes: Quote[] = [];
+  const metadata = new Map(catalog.map(m => [String(m.marketId),m]));
   for (const mapping of marketMappings(catalog)) {
     const market = book.markets[mapping.marketId]; if (market?.marketActive !== true) continue;
     const group: Quote[] = [];
@@ -101,7 +106,9 @@ export function normalizeOdds(payload: OddsResponse, catalog: ProviderMarket[], 
       const p = market.outcomes?.[id]?.players?.['0'];
       if (p?.active !== true || p.playerName || !Number.isFinite(p.price) || p.price <= 1) continue;
       if (p.changedAt && (!Number.isFinite(Date.parse(p.changedAt)) || Date.parse(p.changedAt) > Date.parse(fetchedAt) + 60000)) continue;
-      group.push({ marketKey, odds: p.price, changedAt: p.changedAt ?? null, retrievedAt: fetchedAt, bookmaker: 'Winamax España', demo: false });
+      const spec = metadata.get(mapping.marketId)!;
+      const outcome = spec.outcomes.find(o => String(o.outcomeId) === id)?.outcomeName ?? marketKey;
+      group.push({ marketKey, group: spec.marketName, label: outcome + (spec.handicap ? ' · línea local/mercado '+spec.handicap : ''), odds: p.price, changedAt: p.changedAt ?? null, retrievedAt: fetchedAt, bookmaker: 'Winamax España', demo: false });
     }
     if (mapping.partial || group.length === Object.keys(mapping.outcomes).length) quotes.push(...group);
   }
@@ -109,15 +116,53 @@ export function normalizeOdds(payload: OddsResponse, catalog: ProviderMarket[], 
 }
 export async function getFixtures(env: Environment): Promise<Fixture[]> {
   const from = new Date(); from.setUTCHours(0, 0, 0, 0); const to = new Date(from.getTime() + 7 * 86400000);
-  const r = await providerRequest<ProviderFixture[]>(env, 'fixtures', { sportId: '10', from: from.toISOString(), to: to.toISOString(), statusId: '0', hasOdds: 'true', bookmakers: 'winamax.es' }, 5 * 60000);
-  if (!Array.isArray(r.value)) throw new Error('Respuesta inesperada al consultar partidos.');
-  return r.value.filter(f => f.sportId === 10 && f.statusId === 0 && Date.parse(f.startTime) > Date.now()).map(normalizeFixture);
+  const r = await providerRequest<Fixture[]>(env, 'fixtures', {
+    sportId: '10', from: from.toISOString(), to: to.toISOString(), statusId: '0'
+  }, 5 * 60000, raw => {
+    if (!Array.isArray(raw)) throw new Error('Respuesta inesperada al consultar partidos.');
+    const selected = (raw as ProviderFixture[]).filter(f => f?.sportId === 10 && f.statusId === 0
+      && competitions.some(c => c.id === f.categorySlug + ':' + f.tournamentSlug));
+    return selected.map(normalizeFixture);
+  });
+  return r.value.filter(f => Date.parse(f.startsAt) > Date.now());
 }
 export async function getOdds(env: Environment, fixture: Fixture): Promise<Quote[]> {
   const odds = await providerRequest<OddsResponse>(env, 'odds', { fixtureId: fixture.id, bookmakers: 'winamax.es', oddsFormat: 'decimal', verbosity: '3' }, 120000);
   if (odds.value.fixtureId !== fixture.id) throw new Error('La respuesta corresponde a otro partido.');
-  const catalog = await providerRequest<ProviderMarket[]>(env, 'markets', {}, 86400000);
+  const catalog = await providerRequest<ProviderMarket[]>(env, 'markets', { sportId: '10' }, 86400000);
   if (!Array.isArray(catalog.value)) throw new Error('Catálogo de mercados inválido.');
   const quotes = normalizeOdds(odds.value, catalog.value, odds.fetchedAt);
-  await write(env, `quotes/${fixture.id}.json`, quotes); return quotes;
+  if (env.BUCKET) await write(env, `quotes/${fixture.id}.json`, quotes);
+  return quotes;
+}
+
+/** Una consulta por grupo de hasta cinco torneos. Comparte la caché entre visitas. */
+export async function calendarOdds(env: Environment, fixtures: Fixture[]) {
+  const byFixture = new Map<string, Quote[]>(), warnings: string[] = [];
+  const allowed = new Set(fixtures.map(f => f.id));
+  const ids = [...new Set(fixtures.map(f => f.tournamentId).filter((id): id is number => typeof id === 'number'))].sort((a,b) => a-b);
+  if (!ids.length) return { byFixture, warnings };
+  try {
+    const catalog = await providerRequest<ProviderMarket[]>(env, 'markets', { sportId: '10' }, 86400000);
+    for (let i = 0; i < ids.length; i += 5) {
+      try {
+        const result = await providerRequest<Record<string, Quote[]>>(env, 'odds-by-tournaments', {
+          tournamentIds: ids.slice(i,i+5).join(','), bookmaker:'winamax.es', verbosity:'3'
+        }, 5*60000, (raw, at) => {
+          const rows = Array.isArray(raw) ? raw : [raw];
+          const prices: Record<string, Quote[]> = {};
+          for (const item of rows) {
+            const row = item as OddsResponse;
+            if (!row?.fixtureId) throw new Error('Formato inesperado del calendario de cuotas.');
+            prices[row.fixtureId] = normalizeOdds(row,catalog.value,at);
+          }
+          return prices;
+        });
+        for (const [id, quotes] of Object.entries(result.value)) {
+          if (allowed.has(id)) byFixture.set(id, quotes);
+        }
+      } catch (error) { warnings.push((error as Error).message); }
+    }
+  } catch (error) { warnings.push((error as Error).message); }
+  return { byFixture, warnings };
 }

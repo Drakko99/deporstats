@@ -109,20 +109,12 @@ th:first-child,td:first-child { padding-left: 0; }tr:last-child td { border-bott
 .footer-brand { display: flex; gap: 8px; align-items: center; color: #c3d2df; }
 .footer-brand svg { color: #9cdccb; }
 .page-footer nav { display: flex; gap: 25px; }.page-footer nav a { transition: color .25s; }.page-footer nav a:hover { color: var(--mint); }
-.page-view { view-transition-name: page; }
-.page-enter { animation: pageEnter .5s var(--ease); }
+.page-enter { animation: pageEnter .22s var(--ease); }
 .mobile-menu,.mobile-close,.sidebar-backdrop { display: none; }
 .skip-link { position: fixed; left: 20px; top: -60px; z-index: 100; background: var(--mint); color: #111; padding: 10px 15px; border-radius: 9px; }.skip-link:focus { top: 10px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pageEnter { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes viewOut { to { opacity: 0; transform: translateY(-9px) scale(.992); filter: blur(5px); } }
-@keyframes viewIn { from { opacity: 0; transform: translateY(12px) scale(1.008); filter: blur(5px); } }
-::view-transition-old(root),::view-transition-new(root) { animation: none; }
-::view-transition-old(page) { animation: viewOut .32s var(--ease) both; }
-::view-transition-new(page) { animation: viewIn .48s var(--ease) both; }
-::view-transition-group(page) { animation-duration: .48s; }
-:root:active-view-transition .page-enter { animation: none; }
+@keyframes pageEnter { from { opacity: .85; transform: translateY(4px); } to { opacity: 1; transform: none; filter: none; } }
 @media (min-width: 1700px) { main { padding-top: 32px; }.pitch-lines { right: 6vw; }.match-list-heading,.match-row { min-height: 96px; } }
 @media (max-width: 1200px) { .app-shell { --sidebar-width: 218px; }main { padding: 24px 28px 0; }.topbar { padding: 0 28px; }.brand { font-size: 1.25rem; }.sidebar { padding-left: 13px; padding-right: 13px; } }
 @media (max-width: 1000px) and (min-width: 701px) { .app-shell { --sidebar-width: 90px; }.sidebar { padding: 31px 8px 12px; }.brand { justify-content: center; margin: 0 0 46px; }.brand > span:last-child,.navigation a span,.collapse-button span { display: none; }.navigation a,.collapse-button { padding-left: 0; padding-right: 0; justify-content: center; }.collapse-button { display: none; } }

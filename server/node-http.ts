@@ -4,6 +4,7 @@ import type { Environment } from './store';
 
 /** Traduce HTTP de Node a Request/Response compartidos con la función de Vercel. */
 export function createNodeServer(env: Environment, fallback: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>, publicOrigin?: string) {
+  publicOrigin = publicOrigin?.trim() || undefined;
   if (publicOrigin && !/^https?:\/\/[^/]+$/.test(publicOrigin)) throw new Error('PUBLIC_ORIGIN debe ser un origen sin ruta ni barra final.');
   return createServer(async (req, res) => {
     try {
