@@ -1,19 +1,18 @@
 import { createHash } from 'node:crypto';
-import { competitions } from '../../shared/competitions';
 import type { Fixture, Quote } from '../../shared/types';
 import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../../shared/market-catalog';
 import { read, write, type Environment } from '../store';
 
-interface ProviderFixture { fixtureId: string; participant1Name: string; participant2Name: string; startTime: string; tournamentId: number; tournamentName: string; tournamentSlug: string; categorySlug: string; sportId: number; statusId: number }
+interface ProviderFixture { fixtureId: string; participant1Name: string; participant2Name: string; startTime: string; tournamentId: number; tournamentName: string; tournamentSlug: string; categorySlug: string; categoryName?: string; sportId: number; statusId: number }
 interface Price { price: number; active: boolean; changedAt?: string; playerName?: string | null }
 export interface OddsResponse extends ProviderFixture { bookmakerOdds?: Record<string, { suspended: boolean; bookmakerIsActive: boolean; markets: Record<string, { marketActive: boolean; outcomes: Record<string, { players: Record<string, Price> }> }> }> }
 export interface ProviderMarket { marketId: number; marketName: string; sportId: number; period: string; playerProp: boolean; handicap: number; marketType: string; outcomes: { outcomeId: number; outcomeName: string }[] }
 
 /** Peticiones solo desde el servidor; caché persistente y una única repetición en rate limit. */
 export async function providerRequest<T>(env: Environment, endpoint: string, params: Record<string, string>, ttl: number, project?: (raw: unknown, at: string) => T): Promise<{ value: T; fetchedAt: string }> {
-  if (!env.ODDSPAPI_API_KEY) throw new Error('Falta ODDSPAPI_API_KEY en el servidor. La demostración sigue disponible.');
+  if (!env.ODDSPAPI_API_KEY) throw new Error('Falta ODDSPAPI_API_KEY en el servidor. Añádela al archivo .env y reinicia el servidor.');
   const digest = createHash('sha256').update(JSON.stringify(params)).digest('hex');
-  const key = `cache/${endpoint}/${project ? 'compact-' : ''}${digest}.json`;
+  const key = `cache/${endpoint}/${project ? (endpoint === 'fixtures' ? 'calendar-v2-' : 'compact-') : ''}${digest}.json`;
   const cached = await read<{ value: T; fetchedAt: string }>(env, key);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < ttl) return cached;
   const url = new URL(`https://api.oddspapi.io/v4/${endpoint}`);
@@ -39,7 +38,7 @@ export async function providerRequest<T>(env: Environment, endpoint: string, par
 }
 export function normalizeFixture(p: ProviderFixture): Fixture {
   if (p.sportId !== 10 || !p.fixtureId || !p.participant1Name || !p.participant2Name || !p.tournamentSlug || !p.categorySlug || !Number.isFinite(Date.parse(p.startTime))) throw new Error('Partido incompleto recibido del proveedor.');
-  return { id: p.fixtureId, home: p.participant1Name, away: p.participant2Name, startsAt: p.startTime, competition: `${p.categorySlug}:${p.tournamentSlug}`, competitionName: p.tournamentName, tournamentId: p.tournamentId, status: p.statusId, demo: false };
+  return { id: p.fixtureId, home: p.participant1Name, away: p.participant2Name, startsAt: p.startTime, competition: `${p.categorySlug}:${p.tournamentSlug}`, competitionName: p.tournamentName, ...(p.categoryName ? {categoryName:p.categoryName} : {}), tournamentId: p.tournamentId, status: p.statusId, demo: false };
 }
 interface MarketMapping { marketId: string; outcomes: Record<string, string>; partial?: boolean }
 /** Identidad semántica: tipo + periodo + línea + selección. Nunca por la posición del outcome. */
@@ -120,9 +119,8 @@ export async function getFixtures(env: Environment): Promise<Fixture[]> {
     sportId: '10', from: from.toISOString(), to: to.toISOString(), statusId: '0'
   }, 5 * 60000, raw => {
     if (!Array.isArray(raw)) throw new Error('Respuesta inesperada al consultar partidos.');
-    const selected = (raw as ProviderFixture[]).filter(f => f?.sportId === 10 && f.statusId === 0
-      && competitions.some(c => c.id === f.categorySlug + ':' + f.tournamentSlug));
-    return selected.map(normalizeFixture);
+    return (raw as ProviderFixture[]).filter(f => f?.sportId === 10 && f.statusId === 0 && f.categorySlug && f.tournamentSlug
+      && f.fixtureId && f.participant1Name && f.participant2Name && Number.isFinite(Date.parse(f.startTime))).map(normalizeFixture);
   });
   return r.value.filter(f => Date.parse(f.startsAt) > Date.now());
 }

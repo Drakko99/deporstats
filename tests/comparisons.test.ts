@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { opportunities, priceDifference, selectHighlights, isMatchToday } from '../shared/comparisons';
-import { demoAnalysis, demoFixtures } from '../server/demo';
+import { demoAnalysis, demoFixtures } from './synthetic-data';
 import type { Analysis, Market } from '../shared/types';
 
 function analysis(markets: Array<Market & { offered: number }>, id = 'test'): Analysis {

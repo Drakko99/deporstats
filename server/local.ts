@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { createFileBucket } from './file-store';
 import { createNodeServer } from './node-http';
-try { loadEnvFile('.env'); } catch { /* La clave es opcional para la demostración. */ }
+try { loadEnvFile('.env'); } catch { /* Modelo y Ajustes se pueden consultar sin clave. */ }
 const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
 const server = createNodeServer({
   BUCKET: createFileBucket(path.resolve(process.env.DATA_DIR || 'data')),
