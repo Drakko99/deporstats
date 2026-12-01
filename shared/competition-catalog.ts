@@ -1,5 +1,5 @@
-import { competitions } from './competitions';
-import type { Fixture } from './types';
+import { competitions } from './competitions.js';
+import type { Fixture } from './types.js';
 
 export const NATIONAL_MODEL = 'national:men';
 export const modelGroups = [...competitions, { id: NATIONAL_MODEL, name: 'Selecciones absolutas masculinas' }];

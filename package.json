@@ -9,7 +9,7 @@
     "check": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "train": "node --import tsx scripts/train.ts",
-    "build:vercel": "vite build",
+    "build:vercel": "tsc -p tsconfig.api.json && vite build",
     "start": "node dist/server/index.js"
   },
   "dependencies": {

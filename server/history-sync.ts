@@ -1,8 +1,8 @@
-import { NATIONAL_MODEL } from '../shared/competition-catalog';
-import { nationalHistory } from './national-history';
-import { competitions, teamKey } from '../shared/competitions';
-import type { HistoricalMatch, GoalModel } from '../shared/types';
-import { importHistory } from './importer';
+import { NATIONAL_MODEL } from '../shared/competition-catalog.js';
+import { nationalHistory } from './national-history.js';
+import { competitions, teamKey } from '../shared/competitions.js';
+import type { HistoricalMatch, GoalModel } from '../shared/types.js';
+import { importHistory } from './importer.js';
 
 interface UefaMatch {
   id: string; status: string; seasonYear: string | number;

@@ -1,4 +1,4 @@
-import type { Environment } from './store';
+import type { Environment } from './store.js';
 
 const COOKIE = 'deporstats_session';
 const SESSION_SECONDS = 12 * 60 * 60;

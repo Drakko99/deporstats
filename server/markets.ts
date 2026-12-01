@@ -1,5 +1,5 @@
-import { buildMarkets } from './expanded-markets';
-import type { Prediction, Triple } from '../shared/types';
+import { buildMarkets } from './expanded-markets.js';
+import type { Prediction, Triple } from '../shared/types.js';
 
 /** El margen se elimina de un mercado completo y mutuamente excluyente. */
 export function removeMargin(odds: Triple): Triple {

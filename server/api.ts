@@ -1,18 +1,18 @@
-import { downloadHistory, historicalTeam } from './history-sync';
-import { authorize } from './auth';
-import type { Analysis, Fixture, ModelArtifact, Quote } from '../shared/types';
-import { teamKey } from '../shared/competitions';
-import { catalogFromFixtures, modelForCompetition, modelGroups, NATIONAL_MODEL } from '../shared/competition-catalog';
-import { countryName } from './national-history';
-import nationalReference from './reference/national.json';
-import { opportunities, RECOMMENDED_PROBABILITY, RECOMMENDED_VALUE } from '../shared/comparisons';
-import { predict } from './model';
-import { importHistory } from './importer';
-import { trainAndEvaluate } from './evaluation';
-import { getFixtures, getOdds, calendarOdds } from './providers/oddspapi';
-import { read, write, type Environment } from './store';
+import { downloadHistory, historicalTeam } from './history-sync.js';
+import { authorize } from './auth.js';
+import type { Analysis, Fixture, ModelArtifact, Quote } from '../shared/types.js';
+import { teamKey } from '../shared/competitions.js';
+import { catalogFromFixtures, modelForCompetition, modelGroups, NATIONAL_MODEL } from '../shared/competition-catalog.js';
+import { countryName } from './national-history.js';
+import nationalReference from './reference/national.json' with { type: 'json' };
+import { opportunities, RECOMMENDED_PROBABILITY, RECOMMENDED_VALUE } from '../shared/comparisons.js';
+import { predict } from './model.js';
+import { importHistory } from './importer.js';
+import { trainAndEvaluate } from './evaluation.js';
+import { getFixtures, getOdds, calendarOdds } from './providers/oddspapi.js';
+import { read, write, type Environment } from './store.js';
 
-import referenceModels from './reference/models.json';
+import referenceModels from './reference/models.json' with { type: 'json' };
 const reference = { ...referenceModels, [NATIONAL_MODEL]: nationalReference } as unknown as Record<string,ModelArtifact>;
 async function loadModel(env: Environment, competition: string) {
   return await read<ModelArtifact>(env, artifactKey(competition)) ?? reference[competition] ?? null;

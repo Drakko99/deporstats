@@ -1,5 +1,5 @@
 import { get, put, list } from '@vercel/blob';
-import type { Bucket } from './store';
+import type { Bucket } from './store.js';
 
 type BlobSdk = { get: typeof get; put: typeof put; list: typeof list };
 

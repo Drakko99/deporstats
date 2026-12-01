@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { Fixture, Quote } from '../../shared/types';
-import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../../shared/market-catalog';
-import { read, write, type Environment } from '../store';
+import type { Fixture, Quote } from '../../shared/types.js';
+import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../../shared/market-catalog.js';
+import { read, write, type Environment } from '../store.js';
 
 interface ProviderFixture { fixtureId: string; participant1Name: string; participant2Name: string; startTime: string; tournamentId: number; tournamentName: string; tournamentSlug: string; categorySlug: string; categoryName?: string; sportId: number; statusId: number }
 interface Price { price: number; active: boolean; changedAt?: string; playerName?: string | null }

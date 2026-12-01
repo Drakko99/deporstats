@@ -1,6 +1,6 @@
-import { teamKey } from '../shared/competitions';
-import type { FitOptions, GoalModel, HistoricalMatch, Parameters, Prediction } from '../shared/types';
-import { rhoBounds, scoreDistribution, tau } from './markets';
+import { teamKey } from '../shared/competitions.js';
+import type { FitOptions, GoalModel, HistoricalMatch, Parameters, Prediction } from '../shared/types.js';
+import { rhoBounds, scoreDistribution, tau } from './markets.js';
 
 const DAY = 86_400_000;
 export const defaultOptions: FitOptions = { halfLifeDays: 180, ridge: 0.015, xgWeight: 0 };

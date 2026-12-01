@@ -1,5 +1,5 @@
-import { teamKey } from '../shared/competitions';
-import type { HistoricalMatch } from '../shared/types';
+import { teamKey } from '../shared/competitions.js';
+import type { HistoricalMatch } from '../shared/types.js';
 
 interface NationalGame {
   date: string; team1: string; team2: string; score?: {ft?: number[]};
