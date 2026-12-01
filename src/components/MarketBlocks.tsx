@@ -7,8 +7,8 @@ import { priceDifference } from '../../shared/comparisons';
 import { comparisonTone } from './OddsComparison';
 import { money, pct } from '../lib';
 
-export default function MarketBlocks({ markets, quotes, demo, search, setSearch }: {
-  markets: Market[]; quotes: Quote[]; demo: boolean; search: string; setSearch: (value: string) => void;
+export default function MarketBlocks({ markets, quotes, search, setSearch }: {
+  markets: Market[]; quotes: Quote[]; search: string; setSearch: (value: string) => void;
 }) {
   const groups = useMemo(() => groupMarkets(markets, search), [markets, search]);
   const quoteMap = useMemo(() => new Map(quotes.map(q => [q.marketKey, q])), [quotes]);
@@ -23,13 +23,13 @@ export default function MarketBlocks({ markets, quotes, demo, search, setSearch 
       {groups.map(({ title, markets: selections }) => <section className="glass market-block" key={title}>
         <div className="market-block-title"><h3>{title}</h3><span>{selections.length} opciones</span></div>
         <div className="market-list" role="table" aria-label={`Comparativa: ${title}`}>
-          <div className="market-list-heading" role="row"><span role="columnheader">Selección</span><span role="columnheader">Modelo</span><span role="columnheader">{demo ? 'Casa · ejemplo' : 'Winamax'}</span><span role="columnheader">VE estimado</span></div>
+          <div className="market-list-heading" role="row"><span role="columnheader">Selección</span><span role="columnheader">Modelo</span><span role="columnheader">Winamax</span><span role="columnheader">VE estimado</span></div>
           {selections.map(m => {
             const q = quoteMap.get(m.key), difference = priceDifference(m.fairOdds, q?.odds), ev = q && m.fairOdds != null ? marketExpectedValue(m, q.odds) : null;
             return <div className={`market-row ${comparisonTone(difference)}`} role="row" key={m.key}>
               <div className="market-selection" role="cell"><strong>{m.label}</strong>{m.note && <span className="cell-note">{m.note}</span>}</div>
               <div className="market-price fair-price" role="cell"><span className="mobile-price-label">Modelo</span><strong title={m.fairOdds?.toFixed(2)}>{money(m.fairOdds)}</strong></div>
-              <div className="market-price offered-price" role="cell"><span className="mobile-price-label">{demo ? 'Ejemplo' : 'Winamax'}</span><strong title={q?.odds.toFixed(2)}>{money(q?.odds)}</strong><span className="market-price-note">{difference === null ? (q ? 'Sin modelo' : 'Sin cuota') : difference > 0.0001 ? 'Por encima' : difference < -0.0001 ? 'Por debajo' : 'A la par'}</span></div>
+              <div className="market-price offered-price" role="cell"><span className="mobile-price-label">Winamax</span><strong title={q?.odds.toFixed(2)}>{money(q?.odds)}</strong><span className="market-price-note">{difference === null ? (q ? 'Sin modelo' : 'Sin cuota') : difference > 0.0001 ? 'Por encima' : difference < -0.0001 ? 'Por debajo' : 'A la par'}</span></div>
               <div className="market-price ev-price" role="cell"><span className="mobile-price-label">VE estimado</span><strong>{ev === null ? '—' : `${ev > 0 ? '+' : ''}${pct(ev)}`}</strong></div>
             </div>;
           })}

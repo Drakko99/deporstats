@@ -1,3 +1,4 @@
+import { NATIONAL_MODEL } from '../shared/competition-catalog';
 import type { Evaluation, FitOptions, HistoricalMatch, ModelArtifact, Triple } from '../shared/types';
 import { fitModel, predict, validateHistory } from './model';
 import { removeMargin, scoreDistribution } from './markets';
@@ -24,7 +25,7 @@ export function trainAndEvaluate(input: HistoricalMatch[], competition: string, 
   for (const halfLifeDays of [90, 180, 365]) for (const xgWeight of [0, 0.25, 0.5]) {
     const options: FitOptions = { halfLifeDays, ridge: 0.015, xgWeight };
     try {
-      const model = fitModel(rows, validationStart, options, source); let loss = 0, count = 0;
+      const model = fitModel(rows, validationStart, options, source, competition === NATIONAL_MODEL); let loss = 0, count = 0;
       for (const r of validation) { try { loss += scoring(probabilities(predict(model, r.home, r.away, false)), outcome(r)).logLoss; count++; } catch { /* Equipos sin muestra, sin inventar fuerzas. */ } }
       if (count >= 20) candidates.push({ options, logLoss: loss / count, count });
     } catch { /* Un candidato xG sin cobertura no participa en la selección. */ }
@@ -42,7 +43,7 @@ export function trainAndEvaluate(input: HistoricalMatch[], competition: string, 
   for (let i = 0; i < testDays.length; i += blockSize) {
     const cutoff = testDays[i] + 'T00:00:00.000Z'; const end = testDays[i + blockSize] ?? '9999';
     const training = rows.filter(r => r.availableAt < cutoff);
-    const model = fitModel(training, cutoff, selected, source);
+    const model = fitModel(training, cutoff, selected, source, competition === NATIONAL_MODEL);
     const baseline = probabilities(scoreDistribution(Math.max(0.05, training.reduce((s, r) => s + r.homeGoals, 0) / training.length), Math.max(0.05, training.reduce((s, r) => s + r.awayGoals, 0) / training.length), 0, false));
     const fold = { asOf: cutoff, trainedThrough: model.lastResultAt, count: 0 };
     for (const r of test.filter(r => r.date >= cutoff && r.date.slice(0, 10) < end)) {
@@ -57,5 +58,5 @@ export function trainAndEvaluate(input: HistoricalMatch[], competition: string, 
   }
   if (!count) throw new Error('La prueba no contiene equipos con suficiente histórico.');
   const evaluation: Evaluation = { selected, candidates, validationMatches: maxCount, testMatches: count, skipped, logLoss: loss / count, brier: brier / count, baselineLogLoss: baseLoss / count, baselineBrier: baseBrier / count, marketLogLoss: marketMatches ? marketLoss / marketMatches : null, marketMatches, bins: bins.map(b => ({ ...b, forecast: b.count ? b.forecast / b.count : 0, observed: b.count ? b.observed / b.count : 0 })), testFrom: test[0].date, testTo: test.at(-1)!.date, folds };
-  return { competition, model: fitModel(rows, asOf, selected, source), evaluation, savedAt: asOf, source, aliases: {} };
+  return { competition, model: fitModel(rows, asOf, selected, source, competition === NATIONAL_MODEL), evaluation, savedAt: asOf, source, aliases: {} };
 }

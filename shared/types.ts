@@ -23,6 +23,6 @@ export interface Evaluation {
   candidates: { options: FitOptions; logLoss: number; count: number }[];
 }
 export interface ModelArtifact { competition: string; model: GoalModel; evaluation: Evaluation; savedAt: string; source: string; aliases: Record<string, string> }
-export interface Fixture { id: string; home: string; away: string; startsAt: string; competition: string; competitionName: string; tournamentId?: number; demo: boolean; status: number }
+export interface Fixture { id: string; home: string; away: string; startsAt: string; competition: string; competitionName: string; categoryName?: string; tournamentId?: number; demo: boolean; status: number }
 export interface Quote { label?: string; group?: string; marketKey: string; odds: number; changedAt: string | null; retrievedAt: string; bookmaker: string; demo: boolean }
-export interface Analysis { fixture: Fixture; prediction: Prediction | null; quotes: Quote[]; comparisonEligible: boolean; modelInfo: { sampleSize: number; effectiveSampleSize: number; lastResultAt: string; options: FitOptions; evaluated: number } | null; messages: string[] }
+export interface Analysis { quotedSelections?: number; fixture: Fixture; prediction: Prediction | null; quotes: Quote[]; comparisonEligible: boolean; modelInfo: { sampleSize: number; effectiveSampleSize: number; lastResultAt: string; options: FitOptions; evaluated: number } | null; messages: string[] }

@@ -1,3 +1,5 @@
+import { NATIONAL_MODEL } from '../shared/competition-catalog';
+import { nationalHistory } from './national-history';
 import { competitions, teamKey } from '../shared/competitions';
 import type { HistoricalMatch, GoalModel } from '../shared/types';
 import { importHistory } from './importer';
@@ -23,6 +25,7 @@ export function championsResults(text: string, startYear: number): HistoricalMat
 }
 
 export async function downloadHistory(id: string, now = new Date()) {
+  if (id === NATIONAL_MODEL) return nationalHistory(now, championsResults);
   const competition = competitions.find(c => c.id === id);
   if (!competition) throw new Error('Competición desconocida.');
   const latest = now.getUTCFullYear() - Number(now.getUTCMonth() < 6);

@@ -1,8 +1,11 @@
 import { downloadHistory, historicalTeam } from './history-sync';
 import { authorize } from './auth';
 import type { Analysis, Fixture, ModelArtifact, Quote } from '../shared/types';
-import { competitions, teamKey } from '../shared/competitions';
-import { demoAnalysis, demoFixtures, demoHistory } from './demo';
+import { teamKey } from '../shared/competitions';
+import { catalogFromFixtures, modelForCompetition, modelGroups, NATIONAL_MODEL } from '../shared/competition-catalog';
+import { countryName } from './national-history';
+import nationalReference from './reference/national.json';
+import { opportunities, RECOMMENDED_PROBABILITY, RECOMMENDED_VALUE } from '../shared/comparisons';
 import { predict } from './model';
 import { importHistory } from './importer';
 import { trainAndEvaluate } from './evaluation';
@@ -10,13 +13,13 @@ import { getFixtures, getOdds, calendarOdds } from './providers/oddspapi';
 import { read, write, type Environment } from './store';
 
 import referenceModels from './reference/models.json';
-const reference = referenceModels as unknown as Record<string,ModelArtifact>;
+const reference = { ...referenceModels, [NATIONAL_MODEL]: nationalReference } as unknown as Record<string,ModelArtifact>;
 async function loadModel(env: Environment, competition: string) {
   return await read<ModelArtifact>(env, artifactKey(competition)) ?? reference[competition] ?? null;
 }
 const artifactKey = (competition: string) => `models/${encodeURIComponent(competition)}.json`;
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-function validCompetition(value: unknown): string { if (typeof value !== 'string' || !competitions.some(c => c.id === value)) throw new Error('Competición no válida.'); return value; }
+function validCompetition(value: unknown): string { if (typeof value !== 'string' || !modelGroups.some(c => c.id === value)) throw new Error('Competición no válida.'); return value; }
 async function body(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get('content-type')?.includes('application/json')) throw new Error('Se requiere JSON.');
   if (Number(request.headers.get('content-length')) > 3_300_000) throw new Error('La petición supera el límite.');
@@ -27,14 +30,16 @@ async function analyze(env: Environment, fixture: Fixture, fetchQuotes: boolean,
   const messages: string[] = [];
   let prediction: Analysis['prediction'] = null;
   if (artifact) {
+    const international = artifact.competition === NATIONAL_MODEL;
+    const team = (name: string) => historicalTeam(Object.hasOwn(artifact.aliases, teamKey(name)) ? name : international ? countryName(name) : name, artifact.model, artifact.aliases);
     if (Date.parse(artifact.model.asOf) >= Date.parse(fixture.startsAt)) messages.push('El modelo no es anterior al partido. No se calcula un pronóstico retrospectivo.');
     else {
-      try { prediction = predict(artifact.model, historicalTeam(fixture.home, artifact.model, artifact.aliases), historicalTeam(fixture.away, artifact.model, artifact.aliases), true, true); messages.push(...prediction.warnings); } catch (e) { messages.push((e as Error).message); }
+      try { prediction = predict(artifact.model, team(fixture.home), team(fixture.away), true, true); messages.push(...prediction.warnings); } catch (e) { messages.push((e as Error).message); }
       if (Date.now() - Date.parse(artifact.model.lastResultAt) > 60 * 86400000) messages.push('Histórico desactualizado: el último resultado tiene más de 60 días.');
       if (artifact.evaluation.testMatches < 150) messages.push('Evaluación limitada: menos de 150 partidos de prueba.');
       if (artifact.evaluation.logLoss >= artifact.evaluation.baselineLogLoss) messages.push('El modelo no supera la referencia de liga en la prueba reservada.');
     }
-  } else messages.push('En Modelo, pulsa «Descargar y entrenar todas» para actualizar los históricos.');
+  } else messages.push('Esta competición tiene cobertura de cuotas de la casa. Aún no dispone de un histórico compatible para calcular el modelo.');
   let quotes: Quote[] = [];
   try { quotes = fetchQuotes ? await getOdds(env, fixture) : batchQuotes ?? await read<Quote[]>(env, `quotes/${fixture.id}.json`) ?? []; } catch (e) { messages.push((e as Error).message); }
   quotes = quotes.filter(q => Date.now() - Date.parse(q.retrievedAt) < 10 * 60000 && Date.now() >= Date.parse(q.retrievedAt));
@@ -51,33 +56,47 @@ export async function handleApi(request: Request, env: Environment): Promise<Res
       const origin = request.headers.get('origin'); if (origin && origin !== url.origin) return json({ error: 'Origen no permitido.' }, 403);
       if (request.headers.get('sec-fetch-site') === 'cross-site') return json({ error: 'Origen no permitido.' }, 403);
     }
-    const isDemo = url.searchParams.get('mode') !== 'real';
-    if (url.pathname === '/api/status') return json({ oddsConfigured: Boolean(env.ODDSPAPI_API_KEY), storageConfigured: Boolean(env.BUCKET), version: '0.5.0' });
+    if (url.searchParams.get('mode') === 'demo') return json({ error: 'La demostración se ha retirado. Abre el calendario de partidos reales.' }, 410);
+    if (url.pathname === '/api/status') return json({ oddsConfigured: Boolean(env.ODDSPAPI_API_KEY), storageConfigured: Boolean(env.BUCKET), version: '0.6.0' });
     if (url.pathname === '/api/fixtures' && request.method === 'GET') {
-      const fixtures = isDemo ? demoFixtures() : (await getFixtures(env)).filter(f => competitions.some(c => c.id === f.competition));
-      const analyses: Analysis[] = [];
-      const batch = isDemo ? null : await calendarOdds(env, fixtures);
+      const calendar = await getFixtures(env);
+      const tournaments = catalogFromFixtures(calendar);
+      const added = new Set(url.searchParams.getAll('add')), hidden = new Set(url.searchParams.getAll('hide'));
+      const active = new Set(tournaments.filter(t => (t.model || added.has(t.id)) && !hidden.has(t.id)).map(t => t.id));
+      const fixtures = calendar.filter(f => active.has(f.competition));
+      const batch = await calendarOdds(env, fixtures);
       const models = new Map<string, ModelArtifact | null>();
+      const analyses: Analysis[] = [];
       for (const fixture of fixtures) {
-        if (!isDemo && !models.has(fixture.competition)) models.set(fixture.competition, await loadModel(env, fixture.competition));
-        const a = isDemo ? demoAnalysis(fixture) : await analyze(env, fixture, false, models.get(fixture.competition) ?? null, batch?.byFixture.get(fixture.id));
-        if (!isDemo && a.prediction) {
-          const keep = new Set(['home','draw','away',...a.quotes.map(q => q.marketKey)]);
-          a.prediction = { ...a.prediction, matrix: [], markets: a.prediction.markets.filter(m => keep.has(m.key)) };
+        const key = modelForCompetition(fixture.competition);
+        if (key && !models.has(key)) models.set(key, await loadModel(env, key));
+        const a = await analyze(env, fixture, false, key ? models.get(key) ?? null : null, batch.byFixture.get(fixture.id));
+        if (!a.quotes.length && batch.warnings.length) a.messages.push(...batch.warnings);
+        // El panel usa una selección por encuentro. Dos candidatas por umbral permiten
+        // retirar la recomendada sin perder la siguiente destacada. El detalle conserva todas.
+        const ranked = opportunities([a]);
+        const keep = new Set(['home','draw','away']);
+        for (const minimum of [0,0.5,0.6,0.7]) {
+          ranked.filter(o => o.market.probability >= minimum).slice(0,2).forEach(o => keep.add(o.market.key));
         }
-        if (!a.quotes.length && batch?.warnings.length) a.messages.push(...batch.warnings);
-        if (a.prediction) a.quotes = a.quotes.map(({ label, group, ...price }) => price);
+        const recommended = ranked.filter(o => o.market.probability >= RECOMMENDED_PROBABILITY && o.ev >= RECOMMENDED_VALUE)
+          .sort((a,b) => b.market.probability-a.market.probability || b.ev-a.ev)[0];
+        if (recommended) keep.add(recommended.market.key);
+        if (a.prediction) a.prediction = { ...a.prediction, matrix: [], markets: a.prediction.markets.filter(m => keep.has(m.key)) };
+        a.quotedSelections = a.quotes.length;
+        a.quotes = a.quotes.filter(q => keep.has(q.marketKey));
         analyses.push(a);
       }
-      return json({ analyses, total: fixtures.length, warnings: batch?.warnings ?? [] });
+      return json({ analyses, tournaments, total: fixtures.length, warnings: batch.warnings });
     }
     if (url.pathname === '/api/analysis' && request.method === 'GET') {
-      const id = url.searchParams.get('id'); const fixtures = isDemo ? demoFixtures() : await getFixtures(env);
+      const id = url.searchParams.get('id'); const fixtures = await getFixtures(env);
       const fixture = fixtures.find(f => f.id === id); if (!fixture) return json({ error: 'Partido no disponible o ya iniciado.' }, 404);
-      return json(isDemo ? demoAnalysis(fixture) : await analyze(env, fixture, true, await loadModel(env, fixture.competition)));
+      const group = modelForCompetition(fixture.competition);
+      return json(await analyze(env, fixture, true, group ? await loadModel(env, group) : null));
     }
     if (url.pathname === '/api/models' && request.method === 'GET') {
-      const models: ModelArtifact[] = []; for (const c of competitions) { const model = await loadModel(env, c.id); if (model) models.push(model); } return json(models);
+      const models: ModelArtifact[] = []; for (const c of modelGroups) { const model = await loadModel(env, c.id); if (model) models.push(model); } return json(models);
     }
     if (['/api/train','/api/sync-history'].includes(url.pathname) && request.method === 'POST') {
       const input = await body(request), competition = validCompetition(input.competition);
@@ -105,7 +124,6 @@ export async function handleApi(request: Request, env: Environment): Promise<Res
       if (typeof input.providerName !== 'string' || input.providerName.length > 100 || !input.providerName.trim() || typeof input.trainingName !== 'string' || !Object.hasOwn(artifact.model.teamCounts, teamKey(input.trainingName))) throw new Error('Selecciona un equipo válido del histórico.');
       artifact.aliases[teamKey(input.providerName)] = teamKey(input.trainingName); await write(env, artifactKey(competition), artifact); return json(artifact);
     }
-    if (url.pathname === '/api/demo-history' && request.method === 'GET') return json(demoHistory());
     return json({ error: 'Ruta no encontrada.' }, 404);
   } catch (e) { return json({ error: (e as Error).message || 'No se pudo completar la operación.' }, 400); }
 }
