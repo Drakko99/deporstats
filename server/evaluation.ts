@@ -1,6 +1,6 @@
-import type { Evaluation, FitOptions, HistoricalMatch, ModelArtifact, Triple } from '../shared/types';
-import { fitModel, predict, validateHistory } from './model';
-import { removeMargin, scoreDistribution } from './markets';
+import type { Evaluation, FitOptions, HistoricalMatch, ModelArtifact, Triple } from '../shared/types.js';
+import { fitModel, predict, validateHistory } from './model.js';
+import { removeMargin, scoreDistribution } from './markets.js';
 
 export function scoring(p: Triple, result: number): { logLoss: number; brier: number } {
   if (![0, 1, 2].includes(result) || p.some(x => !Number.isFinite(x) || x < 0 || x > 1) || Math.abs(p.reduce((s, x) => s + x, 0) - 1) > 1e-6) throw new Error('Predicción de evaluación inválida.');
