@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Goal, LockKeyhole } from 'lucide-react';
+import { readApiResponse } from '../../lib';
 import PitchBackground from '../PitchBackground';
 import './AuthGate.css';
 
@@ -16,10 +17,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setError('');
     try {
       const response = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
-      const body = await response.json();
-      if (!response.ok) { setSession(null); throw new Error(body.error || 'El servidor no está disponible.'); }
-      setSession(body);
-    } catch (error) { setError(error instanceof Error ? error.message : 'No se pudo conectar al servidor.'); }
+      setSession(await readApiResponse<Session>(response));
+    } catch (error) {
+      setSession(null);
+      setError(error instanceof Error ? error.message : 'No se pudo conectar al servidor.');
+    }
   }
   useEffect(() => {
     void inspect();
@@ -31,8 +33,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     event.preventDefault(); setBusy(true); setError('');
     try {
       const response = await fetch('/api/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'No se pudo iniciar sesión.');
+      const body = await readApiResponse<Session>(response);
       setPassword(''); setSession(body); setLoginVisible(false);
     } catch (error) { setError((error as Error).message); }
     finally { setBusy(false); }

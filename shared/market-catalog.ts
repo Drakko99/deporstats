@@ -1,4 +1,4 @@
-import type { Market } from './types';
+import type { Market } from './types.js';
 
 export const TOTAL_LINES = Array.from({ length: 30 }, (_, i) => (i + 1) / 4);
 export const TEAM_LINES = Array.from({ length: 18 }, (_, i) => (i + 1) / 4);

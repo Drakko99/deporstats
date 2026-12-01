@@ -1,6 +1,6 @@
-import type { Analysis, Fixture, GoalModel, HistoricalMatch } from '../shared/types';
-import { competitions } from '../shared/competitions';
-import { fitModel, predict } from './model';
+import type { Analysis, Fixture, GoalModel, HistoricalMatch } from '../shared/types.js';
+import { competitions } from '../shared/competitions.js';
+import { fitModel, predict } from './model.js';
 
 const teams = [
   ['Real Madrid', 'Barcelona', 'Atlético de Madrid', 'Athletic Club', 'Real Sociedad', 'Villarreal', 'Real Betis', 'Valencia'],
