@@ -1,5 +1,5 @@
-import type { Market, Settlement } from '../shared/types.js';
-import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../shared/market-catalog.js';
+import type { Market, Settlement } from '../shared/types';
+import { TOTAL_LINES, TEAM_LINES, ASIAN_LINES, EUROPEAN_LINES } from '../shared/market-catalog';
 
 type ScorePredicate = (home: number, away: number) => boolean;
 const clamp = (p: number) => Math.min(1, Math.max(0, p));

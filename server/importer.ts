@@ -1,6 +1,6 @@
-import type { HistoricalMatch, Triple } from '../shared/types.js';
-import { competitions } from '../shared/competitions.js';
-import { validateHistory } from './model.js';
+import type { HistoricalMatch, Triple } from '../shared/types';
+import { competitions } from '../shared/competitions';
+import { validateHistory } from './model';
 
 /** CSV con comillas, comas escapadas y CRLF; las filas incompletas nunca equivalen a 0-0. */
 export function parseCsv(text: string): string[][] {

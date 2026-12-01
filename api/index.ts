@@ -1,5 +1,5 @@
-import { handleApi } from '../server/api.js';
-import { createBlobBucket } from '../server/blob-store.js';
+import { handleApi } from '../server/api';
+import { createBlobBucket } from '../server/blob-store';
 
 /** Entrada única para Vercel Functions. No escribe en el disco efímero de la función. */
 export default {
