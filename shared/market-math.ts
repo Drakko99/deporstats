@@ -1,4 +1,4 @@
-import type { Market } from './types';
+import type { Market } from './types.js';
 
 export function returnWeights(market: Market): { win: number; refund: number } {
   const s = market.settlement;

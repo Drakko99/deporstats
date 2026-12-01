@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, CalendarDays, LayoutDashboard, SlidersHorizontal, PanelLeftClose, PanelLeftOpen, Menu, X, Goal, RefreshCw, LogOut, LockKeyhole } from 'lucide-react';
 import type { Analysis } from '../shared/types';
+import { motion, useReducedMotion } from 'motion/react';
+import type { Tournament } from '../shared/competition-catalog';
 import { competitions } from '../shared/competitions';
 import { api } from './lib';
 import PitchBackground from './components/PitchBackground';
@@ -28,11 +30,15 @@ export default function App() {
   usePointerLight();
   const { enabled: managedAccess, authenticated, requestLogin, logout } = useAuth();
   const [route, setRoute] = useState(location.hash.slice(1) || '/');
-  const [mode, setMode] = useState<'demo' | 'real'>(() => stored<string>('deporstats-mode', 'demo') === 'real' ? 'real' : 'demo');
-  const [selected, setSelected] = useState<string[]>(() => {
-    const defaults = competitions.map(c => c.id);
-    const value = stored<unknown>('deporstats-competitions', defaults);
-    return Array.isArray(value) ? value.filter(id => competitions.some(c => c.id === id)) : defaults;
+  const reduceMotion = useReducedMotion();
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [choices, setChoices] = useState<Record<string, boolean>>(() => {
+    const saved = stored<unknown>('deporstats-tournaments-v2', null);
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return Object.fromEntries(Object.entries(saved).filter(([,v]) => typeof v === 'boolean'));
+    }
+    const legacy = stored<unknown>('deporstats-competitions', null);
+    return Array.isArray(legacy) ? Object.fromEntries(competitions.filter(c => !legacy.includes(c.id)).map(c => [c.id,false])) : {};
   });
   const [collapsed, setCollapsed] = useState(stored<boolean>('deporstats-sidebar', false) === true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -81,23 +87,30 @@ export default function App() {
   }, [mobileOpen]);
   useEffect(() => {
     try {
-      localStorage.setItem('deporstats-mode', JSON.stringify(mode));
-      localStorage.setItem('deporstats-competitions', JSON.stringify(selected));
+      localStorage.setItem('deporstats-tournaments-v2', JSON.stringify(choices));
       localStorage.setItem('deporstats-sidebar', JSON.stringify(collapsed));
     } catch { /* Preferencias temporales cuando el almacenamiento está deshabilitado. */ }
-  }, [mode, selected, collapsed]);
+  }, [choices, collapsed]);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setAnalyses([]);
-    api<{ analyses: Analysis[]; warnings?: string[] }>(`/fixtures?mode=${mode}`, { signal: controller.signal })
-      .then(result => { setAnalyses(result.analyses); if (result.warnings?.length) setError([...new Set(result.warnings)].join(' · ')); })
+    setLoading(true); setError('');
+    const params = new URLSearchParams();
+    for (const [id, enabled] of Object.entries(choices)) params.append(enabled ? 'add' : 'hide', id);
+    api<{ analyses: Analysis[]; tournaments: Tournament[]; warnings?: string[] }>('/fixtures?'+params, { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        setAnalyses(result.analyses); setTournaments(result.tournaments);
+        if (result.warnings?.length) setError([...new Set(result.warnings)].join(' · '));
+      })
       .catch(error => { if (error.name !== 'AbortError') setError(error.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [mode, refresh]);
+  }, [choices, refresh]);
 
   const current = Math.max(0, navigation.findIndex(item => item.path === route || item.path === '/partidos' && route.startsWith('/partido/')));
-  const visible = analyses.filter(a => selected.includes(a.fixture.competition));
+  const selected = tournaments.filter(t => choices[t.id] ?? Boolean(t.model));
+  const selectedIds = new Set(selected.map(t => t.id));
+  const visible = analyses.filter(a => selectedIds.has(a.fixture.competition));
   return <div className={`app-shell ${collapsed ? 'is-collapsed' : ''} ${mobileOpen ? 'menu-open' : ''}`}>
     <PitchBackground/>
     <a className="skip-link" href="#content" onClick={event => { event.preventDefault(); document.getElementById('content')?.focus(); }}>Saltar al contenido</a>
@@ -105,18 +118,18 @@ export default function App() {
     <aside ref={sidebar} className="sidebar" aria-label="Menú principal" role={isMobile ? 'dialog' : undefined} aria-modal={isMobile && mobileOpen ? true : undefined} inert={isMobile && !mobileOpen}>
       <a className="brand" href="#/" aria-label="DeporStats, inicio"><span className="brand-symbol"><Goal size={28}/></span><span>Depor<span className="brand-light">Stats</span></span></a>
       <button className="mobile-close icon-button" onClick={() => setMobileOpen(false)} aria-label="Cerrar menú"><X size={20}/></button>
-      <nav className="navigation" aria-label="Navegación principal" style={{ '--active-index': current } as CSSProperties}>
-        <span className="nav-indicator"/>
+      <nav className="navigation" aria-label="Navegación principal">
+        <motion.span aria-hidden="true" className="nav-indicator" initial={false} animate={{ y: current * 61 }} transition={reduceMotion ? {duration:0} : {type:'spring',stiffness:420,damping:33,mass:.78}}/>
         {navigation.map(item => <a key={item.path} href={'#' + item.path} className={navigation[current].path === item.path ? 'active' : ''} aria-current={navigation[current].path === item.path ? 'page' : undefined} title={item.label}><item.icon size={20}/><span>{item.label}</span></a>)}
       </nav>
       <div className="sidebar-bottom"><button className="collapse-button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Ampliar menú' : 'Plegar menú'}>{collapsed ? <PanelLeftOpen size={20}/> : <PanelLeftClose size={20}/>}<span>Plegar menú</span></button></div>
     </aside>
     <div className="main-shell" inert={mobileOpen}>
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menú" aria-expanded={mobileOpen}><Menu size={22}/></button><span className="sport-chip"><Goal size={18}/><span>Fútbol</span></span><span className="topbar-divider"/><span className="topbar-section">{navigation[current].label}</span></div><div className="topbar-actions"><div className="mode-switch" role="group" aria-label="Origen de los datos" style={{ '--mode-index': mode === 'real' ? 1 : 0 } as CSSProperties}><span className="mode-indicator"/><button onClick={() => setMode('demo')} aria-pressed={mode === 'demo'}>Demo</button><button onClick={() => setMode('real')} aria-pressed={mode === 'real'}>Real</button></div><button className="icon-button refresh" onClick={() => setRefresh(r => r + 1)} aria-label="Actualizar partidos" disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/></button>{managedAccess && <button className="icon-button auth-action" onClick={() => authenticated ? void logout() : requestLogin()} aria-label={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"} title={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"}>{authenticated ? <LogOut size={18}/> : <LockKeyhole size={18}/>}</button>}</div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Abrir menú" aria-expanded={mobileOpen}><Menu size={22}/></button><span className="sport-chip"><Goal size={18}/><span>Fútbol</span></span><span className="topbar-divider"/><span className="topbar-section">{navigation[current].label}</span></div><div className="topbar-actions"><button className="icon-button refresh" onClick={() => setRefresh(r => r + 1)} aria-label="Actualizar partidos" disabled={loading}><RefreshCw size={18} className={loading ? 'spin' : ''}/></button>{managedAccess && <button className="icon-button auth-action" onClick={() => authenticated ? void logout() : requestLogin()} aria-label={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"} title={authenticated ? "Cerrar sesión de edición" : "Acceso de edición"}>{authenticated ? <LogOut size={18}/> : <LockKeyhole size={18}/>}</button>}</div></header>
       <main id="content" tabIndex={-1}>
-        <div className={`data-banner ${mode === 'real' ? 'real' : ''}`}><span>{mode === 'demo' ? 'DEMO' : 'DATOS REALES'}</span>{mode === 'demo' ? 'Partidos y cuotas simulados para explorar la aplicación.' : 'Prepartido · Winamax España · Modelo de goles'}</div>
+        <div className="data-banner real"><span>DATOS REALES</span>Prepartido · Winamax España · Modelo de goles</div>
         {error && <div className="notice error" role="alert">{error}</div>}
-        <div className="page-view"><div className="page-enter" key={route}>{route.startsWith('/partido/') ? <MatchDetail id={decodeURIComponent(route.slice(9))} mode={mode} onAnalysis={updateAnalysis}/> : route === '/modelo' ? <Model/> : route === '/ajustes' ? <Settings selected={selected} setSelected={setSelected}/> : route === '/partidos' ? <Matches analyses={visible} loading={loading}/> : <Dashboard analyses={visible} loading={loading} selectedCount={selected.length}/>}</div></div>
+        <div className="page-view"><div className="page-enter" key={route}>{route.startsWith('/partido/') ? <MatchDetail id={decodeURIComponent(route.slice(9))} onAnalysis={updateAnalysis}/> : route === '/modelo' ? <Model/> : route === '/ajustes' ? <Settings tournaments={tournaments} choices={choices} onApply={setChoices} loading={loading}/> : route === '/partidos' ? <Matches analyses={visible} loading={loading} tournaments={selected}/> : <Dashboard analyses={visible} loading={loading} selectedCount={selected.length}/>}</div></div>
         <footer className="page-footer"><a href="#/" className="footer-brand"><Goal size={17}/>DeporStats</a><nav aria-label="Enlaces del pie"><a href="#/modelo">Metodología</a><a href="#/ajustes">Competiciones</a></nav></footer>
       </main>
     </div>

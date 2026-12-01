@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoHistory } from '../server/demo';
+import { demoHistory } from './synthetic-data';
 import { defaultOptions, fitModel, predict, validateHistory } from '../server/model';
 import { scoring, trainAndEvaluate } from '../server/evaluation';
 const history = demoHistory(), cutoff = '2024-09-01T00:00:00.000Z';

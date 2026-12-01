@@ -1,5 +1,5 @@
-import type { Analysis, Market, Quote } from './types';
-import { marketExpectedValue } from './market-math';
+import type { Analysis, Market, Quote } from './types.js';
+import { marketExpectedValue } from './market-math.js';
 
 export const RECOMMENDED_PROBABILITY = 0.75;
 export const RECOMMENDED_VALUE = 0.01;

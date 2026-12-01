@@ -11,7 +11,7 @@ export function ComparisonLegend() {
 }
 export default function OddsComparison({ market, quote, compact = false }: { market?: Market; quote?: Quote; compact?: boolean }) {
   const difference = priceDifference(market?.fairOdds, quote?.odds), tone = comparisonTone(difference);
-  const label = compact ? 'Casa' : quote?.demo ? 'Casa · ejemplo' : quote?.bookmaker || 'Winamax España';
+  const label = compact ? 'Casa' : quote?.bookmaker || 'Winamax España';
   return <div className={`odds-comparison ${compact ? 'comparison-compact' : ''} ${tone}`}>
     <div className="comparison-price"><span>Modelo</span><strong>{money(market?.fairOdds)}</strong></div>
     <div className="comparison-price offered-price"><span>{label}</span><strong>{money(quote?.odds)}</strong></div>

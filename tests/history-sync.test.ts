@@ -18,11 +18,11 @@ test('Champions guarda el resultado de los 90 minutos y excluye partidos pendien
   assert.ok(Date.parse(rows[0].availableAt) > Date.parse(rows[0].date));
 });
 
-test('Una instalación vacía ya ofrece modelos reales para las seis competiciones', async () => {
+test('Una instalación vacía ya ofrece modelos reales para los siete grupos de entrenamiento', async () => {
   const response = await handleApi(new Request('http://localhost/api/models'), {});
   assert.equal(response.status, 200);
   const models = await response.json() as ModelArtifact[];
-  assert.equal(models.length, 6);
+  assert.equal(models.length, 7);
   assert.ok(models.every(artifact => artifact.model.sampleSize >= 180 && artifact.evaluation.testMatches > 0));
   const league = models.find(artifact => artifact.competition === 'france:ligue-1')!;
   assert.equal(historicalTeam('Paris Saint-Germain', league.model, {}), 'paris sg');

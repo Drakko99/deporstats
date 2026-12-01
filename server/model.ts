@@ -24,7 +24,7 @@ function rates(parameters: Parameters, home: string, away: string): [number, num
 }
 
 /** Máxima verosimilitud regularizada y ponderada: ataque, defensa, localía y rho conjuntos. */
-function estimate(rows: HistoricalMatch[], asOf: number, options: FitOptions, useXg: boolean): { parameters: Parameters; rho: number } {
+function estimate(rows: HistoricalMatch[], asOf: number, options: FitOptions, useXg: boolean, symmetric: boolean): { parameters: Parameters; rho: number } {
   const data = useXg ? rows.filter(r => r.homeXg !== undefined && r.awayXg !== undefined) : rows;
   const teams = [...new Set(rows.flatMap(r => [teamKey(r.home), teamKey(r.away)]))].sort();
   const ids = new Map(teams.map((t, i) => [t, i])); const n = teams.length;
@@ -33,7 +33,7 @@ function estimate(rows: HistoricalMatch[], asOf: number, options: FitOptions, us
   const avgH = obs.reduce((s, o) => s + o.w * o.x, 0) / weight;
   const avgA = obs.reduce((s, o) => s + o.w * o.y, 0) / weight;
   const rhoIndex = 2 * n + 2; const p = new Float64Array(rhoIndex + 1);
-  p[0] = Math.log(Math.max(0.2, avgA)); p[1] = Math.log(Math.max(0.2, avgH) / Math.max(0.2, avgA));
+  p[0] = Math.log(Math.max(0.2, avgA)); p[1] = symmetric ? 0 : Math.log(Math.max(0.2, avgH) / Math.max(0.2, avgA));
   const m = new Float64Array(p.length), v = new Float64Array(p.length);
   for (let step = 1; step <= 180; step++) {
     const grad = new Float64Array(p.length);
@@ -57,7 +57,7 @@ function estimate(rows: HistoricalMatch[], asOf: number, options: FitOptions, us
         else if (o.x === 1 && o.y === 1) dr = 1 / t;
       }
       const w = o.w / weight;
-      grad[0] += w * (dh + da); grad[1] += w * dh;
+      grad[0] += w * (dh + da); if (!symmetric) grad[1] += w * dh;
       grad[2 + o.h] += w * dh; grad[2 + n + o.a] += w * dh;
       grad[2 + o.a] += w * da; grad[2 + n + o.h] += w * da; grad[rhoIndex] += w * dr;
     }
@@ -85,7 +85,7 @@ function fitRho(rows: HistoricalMatch[], model: GoalModel, asOf: number): number
   for (let i = 0; i < 45; i++) { const a = low + (high - low) / 3, b = high - (high - low) / 3; if (loss(a) < loss(b)) high = b; else low = a; }
   return (low + high) / 2;
 }
-export function fitModel(input: HistoricalMatch[], asOf: string, options: FitOptions = defaultOptions, source = 'Importación'): GoalModel {
+export function fitModel(input: HistoricalMatch[], asOf: string, options: FitOptions = defaultOptions, source = 'Importación', symmetric = false): GoalModel {
   validateHistory(input);
   const now = Date.parse(asOf);
   if (!Number.isFinite(now) || !Number.isFinite(options.halfLifeDays) || options.halfLifeDays < 30 || options.halfLifeDays > 1000 || !Number.isFinite(options.ridge) || options.ridge <= 0 || options.ridge > 1 || ![0, 0.25, 0.5].includes(options.xgWeight)) throw new Error('Configuración del modelo inválida.');
@@ -94,13 +94,13 @@ export function fitModel(input: HistoricalMatch[], asOf: string, options: FitOpt
   const teamCounts: Record<string, number> = Object.create(null);
   for (const r of rows) for (const t of [teamKey(r.home), teamKey(r.away)]) teamCounts[t] = (teamCounts[t] ?? 0) + 1;
   if (Object.keys(teamCounts).length > 320) throw new Error('Demasiados equipos: importa una sola competición.');
-  const goal = estimate(rows, now, options, false);
+  const goal = estimate(rows, now, options, false, symmetric);
   const w = rows.map(r => 2 ** (-(now - Date.parse(r.date)) / DAY / options.halfLifeDays));
   const model: GoalModel = { version: 'dc-2', options, parameters: goal.parameters, rho: goal.rho, asOf, lastResultAt: rows.map(r => r.availableAt).sort().at(-1)!, sampleSize: rows.length, effectiveSampleSize: w.reduce((s, x) => s + x, 0) ** 2 / w.reduce((s, x) => s + x * x, 0), teamCounts, trainingSource: source };
   if (options.xgWeight > 0) {
     const xgRows = rows.filter(r => r.homeXg !== undefined && r.awayXg !== undefined);
     if (xgRows.length < rows.length * 0.8 || Object.keys(teamCounts).some(t => xgRows.filter(r => teamKey(r.home) === t || teamKey(r.away) === t).length < 5)) throw new Error('Cobertura xG insuficiente para este candidato.');
-    model.xgParameters = estimate(rows, now, options, true).parameters;
+    model.xgParameters = estimate(rows, now, options, true, symmetric).parameters;
   }
   model.rho = fitRho(rows, model, now);
   return model;

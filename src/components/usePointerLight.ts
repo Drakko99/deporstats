@@ -1,30 +1,38 @@
 import { useEffect } from 'react';
 
-/** Un único frame por movimiento, sin actualizar el estado de React. Ilumina también el borde cercano. */
+/** Solo mide las superficies bajo el puntero. Las listas largas no aumentan el coste por frame. */
 export default function usePointerLight() {
   useEffect(() => {
     let frame = 0, x = 0, y = 0;
-    const clear = () => { cancelAnimationFrame(frame); frame = 0; document.querySelectorAll('[data-lit]').forEach(el => el.removeAttribute('data-lit')); };
-    const move = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse') return;
-      x = event.clientX; y = event.clientY;
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        document.querySelectorAll<HTMLElement>('.glass, [data-glow]').forEach(surface => {
-          const rect = surface.getBoundingClientRect();
-          const nearby = x >= rect.left - 160 && x <= rect.right + 160 && y >= rect.top - 160 && y <= rect.bottom + 160;
-          if (!nearby) { surface.removeAttribute('data-lit'); return; }
-          surface.style.setProperty('--pointer-x', `${x - rect.left}px`);
-          surface.style.setProperty('--pointer-y', `${y - rect.top}px`);
-          surface.setAttribute('data-lit', '');
-        });
-      });
+    let active = new Set<HTMLElement>();
+    const clear = () => {
+      cancelAnimationFrame(frame); frame = 0;
+      active.forEach(el => el.removeAttribute('data-lit')); active.clear();
     };
-    const leave = (event: PointerEvent) => { if (!event.relatedTarget) clear(); };
-    window.addEventListener('pointermove', move, { passive: true });
-    window.addEventListener('pointerout', leave);
-    window.addEventListener('blur', clear);
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerout', leave); window.removeEventListener('blur', clear); clear(); };
-  }, []);
+    const paint = () => {
+      frame = 0;
+      const next = new Set<HTMLElement>();
+      let node = document.elementFromPoint(x,y)?.closest<HTMLElement>('.glass,[data-glow]') ?? null;
+      while (node) {
+        next.add(node);
+        const box = node.getBoundingClientRect();
+        node.style.setProperty('--pointer-x', (x-box.left)+'px');
+        node.style.setProperty('--pointer-y', (y-box.top)+'px');
+        node.setAttribute('data-lit','');
+        node = node.parentElement?.closest<HTMLElement>('.glass,[data-glow]') ?? null;
+      }
+      active.forEach(el => { if (!next.has(el)) el.removeAttribute('data-lit'); });
+      active = next;
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      x=e.clientX; y=e.clientY;
+      if (!frame) frame=requestAnimationFrame(paint);
+    };
+    const leave = (e: PointerEvent) => { if (!e.relatedTarget) clear(); };
+    window.addEventListener('pointermove',move,{passive:true});
+    window.addEventListener('pointerout',leave);
+    window.addEventListener('blur',clear);
+    return () => { window.removeEventListener('pointermove',move); window.removeEventListener('pointerout',leave); window.removeEventListener('blur',clear); clear(); };
+  },[]);
 }
